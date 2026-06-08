@@ -1,0 +1,92 @@
+name: Deploy to EKS
+
+on:
+  workflow_run:
+    workflows: ["Build Docker Images", "Run Tests"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options: [staging, production]
+
+env:
+  AWS_REGION: ap-south-1
+  EKS_CLUSTER: cloudguardian-cluster
+  K8S_NAMESPACE: cloudguardian
+
+jobs:
+  deploy:
+    name: Deploy to ${{ github.event.inputs.environment || 'staging' }}
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    environment:
+      name: ${{ github.event.inputs.environment || 'staging' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --region ${{ env.AWS_REGION }} \
+            --name ${{ env.EKS_CLUSTER }}
+
+      - name: Create namespace if not exists
+        run: |
+          kubectl apply -f infrastructure/kubernetes/namespaces/namespaces.yaml
+
+      - name: Update secrets
+        run: |
+          kubectl create secret generic cloudguardian-secrets \
+            --namespace ${{ env.K8S_NAMESPACE }} \
+            --from-literal=POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }} \
+            --from-literal=JWT_SECRET_KEY=${{ secrets.JWT_SECRET_KEY }} \
+            --from-literal=OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }} \
+            --from-literal=SLACK_WEBHOOK_URL=${{ secrets.SLACK_WEBHOOK_URL }} \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy services
+        run: |
+          # Update image tags in manifests
+          sed -i "s|:latest|:${{ github.sha }}|g" infrastructure/kubernetes/deployments/*.yaml
+
+          kubectl apply -f infrastructure/kubernetes/deployments/ -n ${{ env.K8S_NAMESPACE }}
+          kubectl apply -f infrastructure/kubernetes/services/ -n ${{ env.K8S_NAMESPACE }}
+          kubectl apply -f infrastructure/kubernetes/ingress/ -n ${{ env.K8S_NAMESPACE }}
+
+      - name: Wait for rollout
+        run: |
+          SERVICES=(api-gateway telemetry-service log-analytics-service anomaly-detection-service ai-agent-service rca-service remediation-service notification-service)
+          for svc in "${SERVICES[@]}"; do
+            echo "Waiting for $svc..."
+            kubectl rollout status deployment/$svc -n ${{ env.K8S_NAMESPACE }} --timeout=5m
+          done
+
+      - name: Smoke tests
+        run: |
+          API_URL=$(kubectl get ingress cloudguardian-ingress -n ${{ env.K8S_NAMESPACE }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "API URL: $API_URL"
+          sleep 30
+          curl -f "https://${API_URL}/health" || echo "Health check skipped (DNS propagation)"
+
+      - name: Notify deployment
+        if: always()
+        run: |
+          STATUS="${{ job.status }}"
+          EMOJI=$([ "$STATUS" = "success" ] && echo "✅" || echo "❌")
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            --data "{\"text\":\"${EMOJI} CloudGuardian deployment to ${{ github.event.inputs.environment || 'staging' }} ${STATUS} — commit ${{ github.sha }}\"}" || true

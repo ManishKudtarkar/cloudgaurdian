@@ -1,0 +1,74 @@
+# Environment & secrets — never commit these
+.env
+.env.local
+.env.production
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/build/
+.npm/
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Terraform
+infrastructure/terraform/**/.terraform/
+infrastructure/terraform/**/*.tfstate
+infrastructure/terraform/**/*.tfstate.backup
+infrastructure/terraform/**/.terraform.lock.hcl
+infrastructure/terraform/**/terraform.tfvars
+
+# Docker
+*.log
+
+# ML models (large binaries)
+*.pkl
+*.h5
+*.pt
+*.pth
+ml-platform/model_registry/*.json
+
+# Kubernetes secrets (real values)
+# infrastructure/kubernetes/secrets/secrets.yaml  # keep template, exclude overrides
+infrastructure/kubernetes/secrets/*.override.yaml
+
+# Data directories (runtime data)
+data/raw/*
+data/processed/*
+data/backups/*
+data/incidents/*
+
+# Airflow
+airflow/logs/
+
+# Temp files
+tmp/
+*.tmp
+/tmp/

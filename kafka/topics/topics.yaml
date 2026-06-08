@@ -1,0 +1,49 @@
+# CloudGuardian AI - Kafka Topic Definitions
+# Apply with: kafka-topics.sh --bootstrap-server localhost:9092 --create ...
+
+topics:
+  - name: metrics-topic
+    partitions: 12
+    replication-factor: 3
+    config:
+      retention.ms: 604800000        # 7 days
+      cleanup.policy: delete
+      compression.type: lz4
+      max.message.bytes: 1048576     # 1 MB
+
+  - name: logs-topic
+    partitions: 16
+    replication-factor: 3
+    config:
+      retention.ms: 604800000        # 7 days
+      cleanup.policy: delete
+      compression.type: lz4
+
+  - name: alerts-topic
+    partitions: 6
+    replication-factor: 3
+    config:
+      retention.ms: 2592000000       # 30 days
+      cleanup.policy: delete
+      compression.type: snappy
+
+  - name: incidents-topic
+    partitions: 4
+    replication-factor: 3
+    config:
+      retention.ms: 7776000000       # 90 days
+      cleanup.policy: delete
+
+  - name: remediation-topic
+    partitions: 4
+    replication-factor: 3
+    config:
+      retention.ms: 7776000000       # 90 days
+      cleanup.policy: delete
+
+  - name: audit-topic
+    partitions: 4
+    replication-factor: 3
+    config:
+      retention.ms: -1               # keep forever
+      cleanup.policy: delete

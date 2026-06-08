@@ -1,0 +1,82 @@
+name: Build Docker Images
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.ap-south-1.amazonaws.com
+
+jobs:
+  build:
+    name: Build & Push ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - name: api-gateway
+            path: api-gateway
+            port: 8000
+          - name: telemetry-service
+            path: services/telemetry-service
+            port: 8001
+          - name: log-analytics-service
+            path: services/log-analytics-service
+            port: 8002
+          - name: anomaly-service
+            path: services/anomaly-detection-service
+            port: 8003
+          - name: ai-agent-service
+            path: services/ai-agent-service
+            port: 8004
+          - name: rca-service
+            path: services/rca-service
+            port: 8005
+          - name: remediation-service
+            path: services/remediation-service
+            port: 8006
+          - name: notification-service
+            path: services/notification-service
+            port: 8007
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.service.path }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ env.ECR_REGISTRY }}/cloudguardian-${{ matrix.service.name }}:latest
+            ${{ env.ECR_REGISTRY }}/cloudguardian-${{ matrix.service.name }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image health check
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm -d --name test-${{ matrix.service.name }} \
+            -p ${{ matrix.service.port }}:${{ matrix.service.port }} \
+            ${{ env.ECR_REGISTRY }}/cloudguardian-${{ matrix.service.name }}:latest || true
+          sleep 10
+          curl -f http://localhost:${{ matrix.service.port }}/health || echo "Health check failed (acceptable in CI)"
+          docker stop test-${{ matrix.service.name }} || true

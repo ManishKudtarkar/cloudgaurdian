@@ -1,0 +1,86 @@
+name: Lint & Code Quality
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  python-lint:
+    name: Python Lint (ruff + mypy)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - api-gateway
+          - services/telemetry-service
+          - services/log-analytics-service
+          - services/anomaly-detection-service
+          - services/ai-agent-service
+          - services/rca-service
+          - services/remediation-service
+          - services/notification-service
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: pip install ruff==0.4.8 mypy==1.10.0
+
+      - name: Run ruff linter
+        run: |
+          ruff check ${{ matrix.service }} --select E,W,F,I,UP --ignore E501
+        continue-on-error: false
+
+      - name: Run ruff formatter check
+        run: |
+          ruff format --check ${{ matrix.service }}
+
+  terraform-lint:
+    name: Terraform Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.0"
+
+      - name: Terraform fmt check
+        run: |
+          terraform fmt -check -recursive infrastructure/terraform/
+
+      - name: Terraform validate
+        run: |
+          for dir in infrastructure/terraform/aws/*/; do
+            echo "Validating $dir"
+            cd $dir
+            terraform init -backend=false
+            terraform validate
+            cd -
+          done
+
+  yaml-lint:
+    name: YAML Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install yamllint
+        run: pip install yamllint==1.35.1
+
+      - name: Lint YAML files
+        run: |
+          yamllint -d relaxed \
+            infrastructure/kubernetes/ \
+            monitoring/ \
+            ci-cd/

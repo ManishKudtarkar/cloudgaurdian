@@ -1,0 +1,1 @@
+# aws collector package

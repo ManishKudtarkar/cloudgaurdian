@@ -1,0 +1,23 @@
+# CloudGuardian AI - Qdrant Vector Database Configuration
+# Used for: incident embeddings, historical RCA data, knowledge base search
+
+service:
+  host: 0.0.0.0
+  http_port: 6333
+  grpc_port: 6334
+
+storage:
+  storage_path: /qdrant/storage
+  snapshots_path: /qdrant/snapshots
+  on_disk_payload: true
+
+# Collections used by CloudGuardian:
+# - incident_embeddings: vector embeddings of incident descriptions for similarity search
+# - rca_knowledge_base: historical RCA data for retrieval-augmented generation
+# - log_patterns: embeddings of log patterns for anomaly clustering
+
+cluster:
+  enabled: false   # Enable for multi-node in production
+
+telemetry_disabled: false
+log_level: INFO
